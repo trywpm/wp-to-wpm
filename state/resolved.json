@@ -1,4 +1,4 @@
 {
-  "plugins": ["amp", "gutenberg", "stream"],
-  "themes": []
+  "themes": ["storefront"],
+  "plugins": ["amp", "gutenberg", "stream"]
 }
