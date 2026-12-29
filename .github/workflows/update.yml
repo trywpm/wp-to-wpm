@@ -56,7 +56,7 @@ jobs:
 
       - name: commit refreshed state
         run: |
-          git add state/themes.json state/plugins.json state/conflicts.json state/closed-themes.json state/closed-plugins.json
+          git add state/themes.json state/plugins.json state/conflicts.json state/resolved.json state/closed-themes.json state/closed-plugins.json
           if git diff --cached --quiet; then
             echo "no changes to commit"
             exit 0

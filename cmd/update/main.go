@@ -132,14 +132,33 @@ func main() {
 		resolvedPlugins[p] = struct{}{}
 	}
 
-	var reapplyAsTheme, reapplyAsPlugin int
+	var reapplyAsTheme, reapplyAsPlugin, keptAsTheme, keptAsPlugin int
 	for _, conflict := range conflicts {
+		_, wasTheme := oldThemes[conflict]
+		_, wasPlugin := oldPlugins[conflict]
 		if _, ok := resolvedThemes[conflict]; ok {
 			themes[conflict] = struct{}{}
 			reapplyAsTheme++
 		} else if _, ok := resolvedPlugins[conflict]; ok {
 			plugins[conflict] = struct{}{}
 			reapplyAsPlugin++
+		} else if keepsType(wasTheme, wasPlugin) == store.Theme {
+			themes[conflict] = struct{}{}
+			resolved.Themes = append(resolved.Themes, conflict)
+			keptAsTheme++
+		} else if keepsType(wasTheme, wasPlugin) == store.Plugin {
+			plugins[conflict] = struct{}{}
+			resolved.Plugins = append(resolved.Plugins, conflict)
+			keptAsPlugin++
+		}
+	}
+
+	// A kept slug is recorded as resolved. An unreadable file is left alone.
+	if keptAsTheme+keptAsPlugin > 0 && err == nil {
+		slices.Sort(resolved.Themes)
+		slices.Sort(resolved.Plugins)
+		if err := store.SetResolved(resolved); err != nil {
+			logger.Fatal().Err(err).Msg("Failed to write state/resolved.json")
 		}
 	}
 
@@ -147,7 +166,9 @@ func main() {
 		Int("conflicts", len(conflicts)).
 		Int("reapplied_as_theme", reapplyAsTheme).
 		Int("reapplied_as_plugin", reapplyAsPlugin).
-		Int("unresolved", len(conflicts)-reapplyAsTheme-reapplyAsPlugin).
+		Int("kept_as_theme", keptAsTheme).
+		Int("kept_as_plugin", keptAsPlugin).
+		Int("unresolved", len(conflicts)-reapplyAsTheme-reapplyAsPlugin-keptAsTheme-keptAsPlugin).
 		Msg("Resolved theme/plugin conflicts")
 
 	themesList := slices.Sorted(maps.Keys(themes))
@@ -385,6 +406,18 @@ func main() {
 		Int("closed_themes", len(closedThemes)).
 		Int("closed_plugins", len(closedPlugins)).
 		Msg(msg)
+}
+
+// keepsType returns the type that keeps an unresolved conflict, or "" if
+// neither does. A slug that was on one allow list before the run stays there.
+func keepsType(wasTheme, wasPlugin bool) store.PackageType {
+	switch {
+	case wasTheme && !wasPlugin:
+		return store.Theme
+	case wasPlugin && !wasTheme:
+		return store.Plugin
+	}
+	return ""
 }
 
 // writePendingBackfill writes a newline-delimited list of slugs to path.
