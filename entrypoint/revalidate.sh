@@ -8,5 +8,10 @@ echo "svn version: $(svn --version --quiet)"
 echo "::endgroup::"
 
 echo "::group::revalidate-closures"
-revalidate-wpm
+# Permanent closures are re-checked on Sundays (UTC).
+if [ "$(date -u +%u)" = "7" ]; then
+	revalidate-wpm -permanent
+else
+	revalidate-wpm
+fi
 echo "::endgroup::"
