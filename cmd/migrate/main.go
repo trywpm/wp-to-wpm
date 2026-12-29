@@ -12,7 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"sort"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -315,8 +315,9 @@ func migratePackage(
 	// Publish in ascending order so the highest version lands last and becomes
 	// latest. The stable version, if tagged, is published after everything so
 	// it ends up as latest even when it is not the highest tag.
-	sort.Slice(tagsToMigrate, func(i, j int) bool {
-		return tagsToMigrate[i].semver.LessThan(tagsToMigrate[j].semver)
+	// semver ignores build metadata. version.Compare orders 4.6.5+2 after 4.6.5.
+	slices.SortFunc(tagsToMigrate, func(a, b pendingTag) int {
+		return version.Compare(a.semver, b.semver)
 	})
 	if haveStable {
 		tagsToMigrate = append(tagsToMigrate, stable)
