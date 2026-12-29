@@ -419,12 +419,21 @@ func publishTag(ctx context.Context, o Options, pkgType store.PackageType, pkg, 
 	tagStart := time.Now()
 	tagLogger.Info().Msg("Migrating tag")
 
-	exportPath, cleanup, err := svn.Export(tagCtx, pkgType, pkg, rawTag)
+	exportPath, cleanup, err := wporg.Download(tagCtx, pkgType, pkg, rawTag)
 	if err != nil {
-		if ctx.Err() == nil {
-			tagLogger.Error().Err(err).Str("step", "svn-export").Msg("Tag failed")
+		if errors.Is(err, wporg.ErrNoZip) {
+			tagLogger.Info().Msg("No zip for tag; falling back to svn export")
+		} else if tagCtx.Err() == nil {
+			tagLogger.Warn().Err(err).Msg("Zip download failed; falling back to svn export")
 		}
-		return false
+
+		exportPath, cleanup, err = svn.Export(tagCtx, pkgType, pkg, rawTag)
+		if err != nil {
+			if ctx.Err() == nil {
+				tagLogger.Error().Err(err).Str("step", "svn-export").Msg("Tag failed")
+			}
+			return false
+		}
 	}
 	defer cleanup()
 
@@ -582,7 +591,7 @@ func main() {
 		},
 	}
 
-	cmd.Flags().IntVarP(&opts.concurrency, "concurrency", "c", 2, "Number of concurrent migrations")
+	cmd.Flags().IntVarP(&opts.concurrency, "concurrency", "c", 4, "Number of concurrent migrations")
 	cmd.Flags().DurationVar(&opts.cooldown, "cooldown", 25*time.Hour, "Hold back tags pushed within this window (wp.org 24h release cooldown + safety margin); 0 disables")
 	cmd.Flags().DurationVar(&opts.tagTimeout, "tag-timeout", 8*time.Minute, "Timeout for migrating a single tag")
 
