@@ -18,8 +18,18 @@ const (
 	ThemeApiUrl  = "https://api.wordpress.org/themes/info/1.2/?action=theme_information"
 	PluginApiUrl = "https://api.wordpress.org/plugins/info/1.2/?action=plugin_information"
 
-	themeRequestParams  = "&fields%5Bsections%5D=0"
-	pluginRequestParams = "&fields%5Bsections%5D=0&fields%5Btags%5D=0"
+	themeRequestParams = "&request%5Bfields%5D%5Bsections%5D=0" +
+		"&request%5Bfields%5D%5Bdescription%5D=0" +
+		"&request%5Bfields%5D%5Btags%5D=0" +
+		"&request%5Bfields%5D%5Bscreenshot_url%5D=0"
+	pluginRequestParams = "&request%5Bfields%5D%5Bsections%5D=0" +
+		"&request%5Bfields%5D%5Btags%5D=0" +
+		"&request%5Bfields%5D%5Bversions%5D=0" +
+		"&request%5Bfields%5D%5Bscreenshots%5D=0" +
+		"&request%5Bfields%5D%5Bcontributors%5D=0" +
+		"&request%5Bfields%5D%5Bratings%5D=0" +
+		"&request%5Bfields%5D%5Bbanners%5D=0" +
+		"&request%5Bfields%5D%5Bicons%5D=0"
 
 	themeApiUrlWithParams  = ThemeApiUrl + themeRequestParams
 	pluginApiUrlWithParams = PluginApiUrl + pluginRequestParams
