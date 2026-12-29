@@ -26,5 +26,5 @@ if [ ! -s "${PENDING}" ]; then
 fi
 
 echo "::group::backfill migration (${PACKAGE_TYPE})"
-xargs migrate-wpm --type ${PACKAGE_TYPE} --concurrency ${CONCURRENCY:-2} < "${PENDING}"
+xargs migrate-wpm --type ${PACKAGE_TYPE} --concurrency ${CONCURRENCY:-4} < "${PENDING}"
 echo "::endgroup::"

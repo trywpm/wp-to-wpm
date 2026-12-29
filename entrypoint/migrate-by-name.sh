@@ -24,5 +24,5 @@ if [ -z "${NAMES}" ]; then
 fi
 
 echo "::group::run migration (${PACKAGE_TYPE})"
-echo "${NAMES}" | tr ',' ' ' | xargs migrate-wpm --type ${PACKAGE_TYPE} --concurrency ${CONCURRENCY:-2}
+echo "${NAMES}" | tr ',' ' ' | xargs migrate-wpm --type ${PACKAGE_TYPE} --concurrency ${CONCURRENCY:-4}
 echo "::endgroup::"

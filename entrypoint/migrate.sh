@@ -19,5 +19,5 @@ wpm auth login --token ${WPM_TOKEN}
 echo "::endgroup::"
 
 echo "::group::run migration"
-migrate-wpm --type ${PACKAGE_TYPE} --concurrency ${CONCURRENCY:-2}
+migrate-wpm --type ${PACKAGE_TYPE} --concurrency ${CONCURRENCY:-4}
 echo "::endgroup::"
