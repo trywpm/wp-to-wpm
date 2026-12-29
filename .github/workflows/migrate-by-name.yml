@@ -16,10 +16,6 @@ on:
         required: true
         type: string
 
-concurrency:
-  group: migrate-by-name-pipeline
-  cancel-in-progress: false
-
 permissions: {}
 
 jobs:
