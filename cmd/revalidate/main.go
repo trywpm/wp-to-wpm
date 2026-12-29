@@ -3,6 +3,9 @@ package main
 import (
 	"flag"
 	"log"
+	"os"
+	"slices"
+	"strings"
 
 	"wpm-migration/pkg/store"
 )
@@ -29,17 +32,28 @@ func main() {
 	}
 
 	themesBefore := len(closedThemes)
+	var prunedThemes []string
 	for slug, c := range closedThemes {
 		if *permanent || c != store.ClosurePermanent {
 			delete(closedThemes, slug)
+			prunedThemes = append(prunedThemes, slug)
 		}
 	}
 
 	pluginsBefore := len(closedPlugins)
+	var prunedPlugins []string
 	for slug, c := range closedPlugins {
 		if *permanent || c != store.ClosurePermanent {
 			delete(closedPlugins, slug)
+			prunedPlugins = append(prunedPlugins, slug)
 		}
+	}
+
+	if err := writeRevalidated("revalidated-themes.txt", prunedThemes); err != nil {
+		log.Fatalf("failed to write revalidated-themes.txt: %v", err)
+	}
+	if err := writeRevalidated("revalidated-plugins.txt", prunedPlugins); err != nil {
+		log.Fatalf("failed to write revalidated-plugins.txt: %v", err)
 	}
 
 	if err := store.SetClosedThemes(closedThemes); err != nil {
@@ -53,4 +67,15 @@ func main() {
 		len(closedThemes), themesBefore-len(closedThemes), themesBefore)
 	log.Printf("plugins: kept %d (removed %d of %d total)",
 		len(closedPlugins), pluginsBefore-len(closedPlugins), pluginsBefore)
+}
+
+// writeRevalidated writes a newline-delimited list of the pruned slugs to path.
+// The update run that follows reads it.
+func writeRevalidated(path string, slugs []string) error {
+	slices.Sort(slugs)
+	var data []byte
+	if len(slugs) > 0 {
+		data = []byte(strings.Join(slugs, "\n") + "\n")
+	}
+	return os.WriteFile(path, data, 0644)
 }

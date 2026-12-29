@@ -359,9 +359,21 @@ func main() {
 		Int("added_plugins", len(closedPlugins)-existingClosedPlugins).
 		Msg("Wrote closure lists")
 
+	// A slug that revalidate pruned and that is not closed now has reopened.
+	reopenedThemes, err := takeRevalidated("revalidated-themes.txt")
+	if err != nil {
+		logger.Warn().Err(err).Msg("Failed to read revalidated-themes.txt")
+	}
+	reopenedPlugins, err := takeRevalidated("revalidated-plugins.txt")
+	if err != nil {
+		logger.Warn().Err(err).Msg("Failed to read revalidated-plugins.txt")
+	}
+
 	backfillThemes := make([]string, 0)
 	for _, t := range themesList {
-		if _, wasOld := oldThemes[t]; wasOld {
+		_, wasOld := oldThemes[t]
+		_, wasClosed := reopenedThemes[t]
+		if wasOld && !wasClosed {
 			continue
 		}
 		if _, isClosed := closedThemes[t]; isClosed {
@@ -371,7 +383,9 @@ func main() {
 	}
 	backfillPlugins := make([]string, 0)
 	for _, p := range pluginsList {
-		if _, wasOld := oldPlugins[p]; wasOld {
+		_, wasOld := oldPlugins[p]
+		_, wasClosed := reopenedPlugins[p]
+		if wasOld && !wasClosed {
 			continue
 		}
 		if _, isClosed := closedPlugins[p]; isClosed {
@@ -418,6 +432,23 @@ func keepsType(wasTheme, wasPlugin bool) store.PackageType {
 		return store.Plugin
 	}
 	return ""
+}
+
+// takeRevalidated returns the slugs that revalidate wrote to path and removes
+// the file. It returns an empty set if there is no file.
+func takeRevalidated(path string) (map[string]struct{}, error) {
+	slugs := make(map[string]struct{})
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return slugs, nil
+		}
+		return slugs, err
+	}
+	for slug := range strings.FieldsSeq(string(data)) {
+		slugs[slug] = struct{}{}
+	}
+	return slugs, os.Remove(path)
 }
 
 // writePendingBackfill writes a newline-delimited list of slugs to path.

@@ -3,3 +3,5 @@ node_modules
 worker-types.d.ts
 pending-backfill-themes.txt
 pending-backfill-plugins.txt
+revalidated-themes.txt
+revalidated-plugins.txt
