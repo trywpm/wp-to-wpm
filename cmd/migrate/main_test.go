@@ -16,3 +16,21 @@ func TestNewestFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestStaleLatest(t *testing.T) {
+	published := map[string]struct{}{"1.1.2": {}, "1.2.0": {}}
+	for _, tt := range []struct {
+		stable, latest string
+		want           bool
+	}{
+		{"1.2.0", "1.1.2", true},
+		{"1.2.0", "", true},
+		{"1.2.0", "1.2.0", false},
+		{"1.3.0", "1.2.0", false},
+		{"", "1.2.0", false},
+	} {
+		if got := staleLatest(tt.stable, tt.latest, published); got != tt.want {
+			t.Errorf("staleLatest(%q, %q) = %v, want %v", tt.stable, tt.latest, got, tt.want)
+		}
+	}
+}

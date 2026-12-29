@@ -60,8 +60,10 @@ func wpmExec(ctx context.Context, cwd string, args ...string) error {
 	return nil
 }
 
-// getPublishedVersions fetches the list of published versions for a given package from the wpm registry.
-func getPublishedVersions(ctx context.Context, registry, slug string) (map[string]struct{}, error) {
+// getPublishedVersions fetches the published versions of a package and its
+// latest dist-tag from the wpm registry. The dist-tag is "" if the package has
+// none.
+func getPublishedVersions(ctx context.Context, registry, slug string) (map[string]struct{}, string, error) {
 	base := registry
 	if !strings.Contains(base, "://") {
 		base = "https://" + base
@@ -69,12 +71,12 @@ func getPublishedVersions(ctx context.Context, registry, slug string) (map[strin
 	url := base + "/" + slug
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request for %s: %w", url, err)
+		return nil, "", fmt.Errorf("failed to create request for %s: %w", url, err)
 	}
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch versions from %s: %w", url, err)
+		return nil, "", fmt.Errorf("failed to fetch versions from %s: %w", url, err)
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, resp.Body)
@@ -82,18 +84,19 @@ func getPublishedVersions(ctx context.Context, registry, slug string) (map[strin
 	}()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return map[string]struct{}{}, nil // No versions exist yet, return empty map
+		return map[string]struct{}{}, "", nil // No versions exist yet, return empty map
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("bad status from registry %s: %s", url, resp.Status)
+		return nil, "", fmt.Errorf("bad status from registry %s: %s", url, resp.Status)
 	}
 
 	var r struct {
 		Versions map[string]json.RawMessage `json:"versions"`
+		DistTags map[string]string          `json:"dist-tags"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return nil, fmt.Errorf("failed to decode registry response from %s: %w", url, err)
+		return nil, "", fmt.Errorf("failed to decode registry response from %s: %w", url, err)
 	}
 
 	versions := make(map[string]struct{}, len(r.Versions))
@@ -101,7 +104,7 @@ func getPublishedVersions(ctx context.Context, registry, slug string) (map[strin
 		versions[v] = struct{}{}
 	}
 
-	return versions, nil
+	return versions, r.DistTags["latest"], nil
 }
 
 type counters struct {
@@ -238,7 +241,7 @@ func migratePackage(
 		return
 	}
 
-	publishedVersions, err := getPublishedVersions(ctx, o.registry, pkg)
+	publishedVersions, latest, err := getPublishedVersions(ctx, o.registry, pkg)
 	if err != nil {
 		if ctx.Err() != nil {
 			return
@@ -326,6 +329,10 @@ func migratePackage(
 	}
 
 	if len(tagsToMigrate) == 0 {
+		if ctx.Err() == nil && staleLatest(latestNormalized, latest, publishedVersions) {
+			setLatestTag(ctx, o, pkg, latestNormalized, &pkgLogger, c)
+		}
+
 		pkgLogger.Info().
 			Int("svn_tags", len(tags)).
 			Int("published", len(publishedVersions)).
@@ -342,7 +349,6 @@ func migratePackage(
 		Msg("Migrating package")
 
 	var ok, fail int
-	var latest string
 	for _, pt := range tagsToMigrate {
 		if ctx.Err() != nil {
 			break
@@ -363,11 +369,9 @@ func migratePackage(
 		c.migrated.Add(1)
 	}
 
-	// A publish leaves latest on the last published version. If the stable
-	// version is published but did not land last, point latest back at it. This
-	// is the only case that spends a dist-tag call.
+	// A publish leaves latest on the last published version.
 	if ctx.Err() == nil && latest != "" && latestNormalized != "" && latest != latestNormalized {
-		if _, published := publishedVersions[latestNormalized]; published {
+		if staleLatest(latestNormalized, latest, publishedVersions) {
 			setLatestTag(ctx, o, pkg, latestNormalized, &pkgLogger, c)
 		} else {
 			pkgLogger.Info().
@@ -386,6 +390,13 @@ func migratePackage(
 		Int("failed", fail).
 		Dur("duration", time.Since(pkgStart)).
 		Msg("Package finished")
+}
+
+// staleLatest reports whether the latest dist-tag must move to stable. It must
+// when stable is published and latest is another version.
+func staleLatest(stable, latest string, published map[string]struct{}) bool {
+	_, ok := published[stable]
+	return ok && stable != latest
 }
 
 // newestFirst returns the tag names ordered by commit date, newest first. Tags
