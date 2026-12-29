@@ -250,6 +250,7 @@ func migratePackage(
 		c.errored.Add(1)
 		return
 	}
+	prior := latest
 
 	tags, err := svn.ListTags(ctx, pkgType, pkg)
 	if err != nil {
@@ -329,8 +330,8 @@ func migratePackage(
 	}
 
 	if len(tagsToMigrate) == 0 {
-		if ctx.Err() == nil && staleLatest(latestNormalized, latest, publishedVersions) {
-			setLatestTag(ctx, o, pkg, latestNormalized, &pkgLogger, c)
+		if target := latestTarget(latestNormalized, prior, latest, publishedVersions); ctx.Err() == nil && target != latest {
+			setLatestTag(ctx, o, pkg, target, &pkgLogger, c)
 		}
 
 		pkgLogger.Info().
@@ -370,14 +371,16 @@ func migratePackage(
 	}
 
 	// A publish leaves latest on the last published version.
-	if ctx.Err() == nil && latest != "" && latestNormalized != "" && latest != latestNormalized {
-		if staleLatest(latestNormalized, latest, publishedVersions) {
-			setLatestTag(ctx, o, pkg, latestNormalized, &pkgLogger, c)
-		} else {
+	if ctx.Err() == nil {
+		target := latestTarget(latestNormalized, prior, latest, publishedVersions)
+		if target != latest {
+			setLatestTag(ctx, o, pkg, target, &pkgLogger, c)
+		}
+		if target != "" && target != latestNormalized {
 			pkgLogger.Info().
 				Str("stable", latestNormalized).
-				Str("latest", latest).
-				Msg("wp.org stable not published (in cooldown or untagged); latest left at last published version")
+				Str("latest", target).
+				Msg("wp.org stable not published (in cooldown or untagged)")
 		}
 	}
 
@@ -392,11 +395,26 @@ func migratePackage(
 		Msg("Package finished")
 }
 
-// staleLatest reports whether the latest dist-tag must move to stable. It must
-// when stable is published and latest is another version.
-func staleLatest(stable, latest string, published map[string]struct{}) bool {
-	_, ok := published[stable]
-	return ok && stable != latest
+// latestTarget returns the version the latest dist-tag belongs on. stable is
+// the wp.org stable version, prior is latest before the run and current is
+// latest now. It returns stable when stable is published. Otherwise it returns
+// the newer of prior and current.
+func latestTarget(stable, prior, current string, published map[string]struct{}) string {
+	if _, ok := published[stable]; ok {
+		return stable
+	}
+
+	p, err := semver.StrictNewVersion(prior)
+	if err != nil {
+		return current
+	}
+
+	c, err := semver.StrictNewVersion(current)
+	if err != nil || version.Compare(p, c) > 0 {
+		return prior
+	}
+
+	return current
 }
 
 // newestFirst returns the tag names ordered by commit date, newest first. Tags

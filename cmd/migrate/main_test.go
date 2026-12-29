@@ -17,20 +17,25 @@ func TestNewestFirst(t *testing.T) {
 	}
 }
 
-func TestStaleLatest(t *testing.T) {
-	published := map[string]struct{}{"1.1.2": {}, "1.2.0": {}}
+func TestLatestTarget(t *testing.T) {
+	published := map[string]struct{}{"4.4.0-beta.3": {}, "4.4.4": {}, "4.5.0": {}, "1.0.0+2": {}}
 	for _, tt := range []struct {
-		stable, latest string
-		want           bool
+		stable, prior, current, want string
 	}{
-		{"1.2.0", "1.1.2", true},
-		{"1.2.0", "", true},
-		{"1.2.0", "1.2.0", false},
-		{"1.3.0", "1.2.0", false},
-		{"", "1.2.0", false},
+		{"4.4.4", "4.4.4", "4.4.0-beta.3", "4.4.4"},
+		{"4.4.4", "", "4.5.0", "4.4.4"},
+		{"4.4.4", "", "", "4.4.4"},
+		{"4.4.4", "4.4.4", "4.4.4", "4.4.4"},
+		{"4.4.5", "4.4.4", "4.4.0-beta.3", "4.4.4"},
+		{"4.4.5", "4.4.4", "4.5.0", "4.5.0"},
+		{"4.4.5", "4.4.4", "4.4.4", "4.4.4"},
+		{"4.4.5", "", "4.4.0-beta.3", "4.4.0-beta.3"},
+		{"4.4.5", "1.0.0+2", "1.0.0", "1.0.0+2"},
+		{"", "4.4.4", "4.4.0-beta.3", "4.4.4"},
+		{"", "", "", ""},
 	} {
-		if got := staleLatest(tt.stable, tt.latest, published); got != tt.want {
-			t.Errorf("staleLatest(%q, %q) = %v, want %v", tt.stable, tt.latest, got, tt.want)
+		if got := latestTarget(tt.stable, tt.prior, tt.current, published); got != tt.want {
+			t.Errorf("latestTarget(%q, %q, %q) = %q, want %q", tt.stable, tt.prior, tt.current, got, tt.want)
 		}
 	}
 }
