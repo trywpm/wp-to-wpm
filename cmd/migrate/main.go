@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -275,15 +277,7 @@ func migratePackage(
 	var stable pendingTag
 	haveStable := false
 	seen := make(map[string]struct{}, len(tags))
-	for tag, pushedAt := range tags {
-		// Honor wp.org's release cooldown: a tag pushed within the cooldown
-		// window is not yet the auto-update target on wp.org, so we hold it back
-		// to keep wpm's latest in parity. It is picked up on a later run.
-		if pushedAt.After(cutoff) {
-			c.deferred.Add(1)
-			continue
-		}
-
+	for _, tag := range newestFirst(tags) {
 		normalized, err := version.Normalize(tag)
 		if err != nil {
 			continue
@@ -297,6 +291,14 @@ func migratePackage(
 			continue
 		}
 		seen[normalized] = struct{}{}
+
+		// Honor wp.org's release cooldown: a tag pushed within the cooldown
+		// window is not yet the auto-update target on wp.org, so we hold it back
+		// to keep wpm's latest in parity. It is picked up on a later run.
+		if tags[tag].After(cutoff) {
+			c.deferred.Add(1)
+			continue
+		}
 
 		sv, err := semver.StrictNewVersion(normalized)
 		if err != nil {
@@ -384,6 +386,14 @@ func migratePackage(
 		Int("failed", fail).
 		Dur("duration", time.Since(pkgStart)).
 		Msg("Package finished")
+}
+
+// newestFirst returns the tag names ordered by commit date, newest first. Tags
+// with the same date are ordered by name.
+func newestFirst(tags map[string]time.Time) []string {
+	return slices.SortedFunc(maps.Keys(tags), func(a, b string) int {
+		return cmp.Or(tags[b].Compare(tags[a]), cmp.Compare(a, b))
+	})
 }
 
 func publishTag(ctx context.Context, o Options, pkgType store.PackageType, pkg, rawTag, normalized string, pkgLogger *zerolog.Logger) bool {
